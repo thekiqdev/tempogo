@@ -3,7 +3,14 @@ WORKDIR /app
 COPY package.json package-lock.json .npmrc tsconfig.base.json ./
 COPY apps ./apps
 COPY packages ./packages
-RUN npm ci
+RUN set -eu; \
+  ok=0; \
+  for attempt in 1 2 3 4 5; do \
+    if npm ci; then ok=1; break; fi; \
+    echo "npm ci falhou (tentativa ${attempt}/5); nova tentativa em 20s"; \
+    sleep 20; \
+  done; \
+  test "$ok" = 1
 RUN npm run build
 
 FROM build AS api

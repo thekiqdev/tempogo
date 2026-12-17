@@ -4,7 +4,15 @@ WORKDIR /app
 COPY package.json package-lock.json .npmrc tsconfig.base.json ./
 COPY apps ./apps
 COPY packages ./packages
-RUN npm ci && npm run build -w @tempogo/contracts && npm run build -w @tempogo/web
+RUN set -eu; \
+  ok=0; \
+  for attempt in 1 2 3 4 5; do \
+    if npm ci; then ok=1; break; fi; \
+    echo "npm ci falhou (tentativa ${attempt}/5); nova tentativa em 20s"; \
+    sleep 20; \
+  done; \
+  test "$ok" = 1; \
+  npm run build -w @tempogo/contracts && npm run build -w @tempogo/web
 FROM caddy:2.10.2-alpine
 COPY --from=build /app/apps/web/dist /srv
 COPY infra/Caddyfile.production /etc/caddy/Caddyfile
