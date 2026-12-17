@@ -8,6 +8,15 @@ import { audit, HttpError, transaction } from "./db.js";
 import { eventLock, registerManagement } from "./management.js";
 import { observationView, registerOffline } from "./offline.js";
 import { csrfFor, digest, equal, hashPassword, token, verifyPassword } from "./security.js";
+import {
+  assertVisionRuntimeConfigured,
+  getVisionJob,
+  saveUploadStream,
+  startVisionShadowJob,
+} from "./vision-shadow-jobs.js";
+import { visionLiveModule } from "./platform-settings.js";
+import { getLiveTracks } from "./vision-live-tracks.js";
+import { normalizeVisionReliability } from "./vision-reliability.js";
 
 const uuid = z.string().uuid();
 const cookieName = "cc_checkpoint";
@@ -28,6 +37,7 @@ type Field = {
   credential_id: string;
   device_id: string;
   label: string;
+  access_kind: "human" | "vision_camera";
   expires_at: Date | null;
   event_name: string;
   checkpoint_name: string;
@@ -96,7 +106,8 @@ export function registerCapture(
         // Shared locks keep revocation and event transitions ordered against a commit.
         const s = (
           await c.query<Field>(
-            `SELECT s.*,cr.device_id,cr.label,e.name AS event_name,e.state,p.name AS checkpoint_name
+            `SELECT s.*,cr.device_id,cr.label,COALESCE(cr.access_kind,'human') AS access_kind,
+    e.name AS event_name,e.state,p.name AS checkpoint_name
     FROM app.checkpoint_sessions s JOIN app.checkpoint_credentials cr ON cr.id=s.credential_id
     JOIN app.events e ON e.id=s.event_id AND e.organization_id=s.organization_id
     JOIN app.checkpoints p ON p.id=s.checkpoint_id AND p.organization_id=s.organization_id
@@ -131,6 +142,7 @@ export function registerCapture(
         replace_access_id: uuid.optional(),
         operator_name: z.string().trim().max(120).default(""),
         expires_at: z.string().datetime({ offset: true }).optional(),
+        access_kind: z.enum(["human", "vision_camera"]).default("human"),
       })
       .strict()
       .parse(req.body);
@@ -179,8 +191,8 @@ export function registerCapture(
         }
         const r = (
           await c.query(
-            `INSERT INTO app.checkpoint_credentials(organization_id,event_id,checkpoint_id,code,password_hash,label,expires_at,operator_name)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,code,label,operator_name,device_id,expires_at,revoked_at,password_hash`,
+            `INSERT INTO app.checkpoint_credentials(organization_id,event_id,checkpoint_id,code,password_hash,label,expires_at,operator_name,access_kind)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,code,label,operator_name,device_id,expires_at,revoked_at,password_hash,access_kind`,
             [
               a.organization_id,
               p.event_id,
@@ -190,6 +202,7 @@ export function registerCapture(
               input.label,
               expiry,
               input.operator_name,
+              input.access_kind,
             ],
           )
         ).rows[0];
@@ -204,6 +217,7 @@ export function registerCapture(
             checkpoint_id: id,
             label: input.label,
             operator_name: input.operator_name,
+            access_kind: input.access_kind,
           },
           req.id,
         );
@@ -223,6 +237,7 @@ export function registerCapture(
         items: (
           await c.query(
             `SELECT cr.password_hash,cr.id,cr.code,cr.label,cr.operator_name,cr.device_id,cr.expires_at,cr.revoked_at,
+        cr.access_kind,
         d.last_seen_at,d.pending,d.sending,d.synced,d.blocked,
         (e.state IN ('finalized','archived') OR (e.state='closed' AND NOT e.paused_for_edit)) event_closed,
         ((e.state IN ('draft','ready','running') OR (e.state='closed' AND e.paused_for_edit)) AND cr.revoked_at IS NULL AND (cr.expires_at IS NULL OR cr.expires_at>clock_timestamp()) AND d.last_seen_at>clock_timestamp()-interval '2 minutes'
@@ -373,6 +388,7 @@ export function registerCapture(
               event_id: cr.event_id,
               checkpoint_id: cr.checkpoint_id,
               device_id: cr.device_id,
+              access_kind: cr.access_kind ?? "human",
               replaced_sessions: replaced.rows.map((row) => row.id),
             },
             req.id,
@@ -408,6 +424,7 @@ export function registerCapture(
       event_name: s.event_name,
       checkpoint_name: s.checkpoint_name,
       label: s.label,
+      access_kind: s.access_kind ?? "human",
       state: s.state,
       expires_at: s.expires_at,
       csrf_token: csrfFor(req.cookies[cookieName] ?? ""),
@@ -440,6 +457,12 @@ export function registerCapture(
         .strict()
         .parse(req.body);
       const result = await context(req, async (c, s) => {
+        if (s.access_kind === "vision_camera")
+          throw new HttpError(
+            409,
+            "VISION_CAMERA_MODE",
+            "Acesso câmara não envia passagem manual — use a leitura por vídeo",
+          );
         // One event lock serializes UUID and human-duplicate decisions across devices.
         await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
           s.organization_id + ":" + s.event_id,
@@ -557,5 +580,258 @@ export function registerCapture(
         )
       ).rows,
     })),
+  );
+
+  function packLiveOverlay(accessId: string, eventId: string, checkpointId: string) {
+    const snap = getLiveTracks(accessId, {
+      event_id: eventId,
+      checkpoint_id: checkpointId,
+      max_age_ms: 3500,
+    });
+    if (!snap) return null;
+    return {
+      at_ms: snap.at_ms,
+      age_ms: Date.now() - snap.at_ms,
+      frame_w: snap.frame_w,
+      frame_h: snap.frame_h,
+      tracks: snap.tracks,
+    };
+  }
+
+  /** Sessão câmara: estado sombra + candidatos do posto + modo live (L3). */
+  app.get(
+    "/api/v1/field/vision/status",
+    { config: { rateLimit: { max: 300, timeWindow: "1 minute" } } },
+    async (req) =>
+      context(req, async (c, s) => {
+        if (s.access_kind !== "vision_camera")
+          throw new HttpError(409, "HUMAN_ACCESS_MODE", "Este endpoint é só para acesso câmara");
+        const event = (
+          await c.query<{ vision_shadow_enabled: boolean; vision_reliability: unknown }>(
+            `SELECT vision_shadow_enabled, vision_reliability FROM app.events
+             WHERE organization_id=$1 AND id=$2`,
+            [s.organization_id, s.event_id],
+          )
+        ).rows[0];
+        const mod = await visionLiveModule(c);
+        const envWhip = process.env.VISION_LIVE_WHIP_BASE?.trim().replace(/\/$/, "") || "";
+        const envRtsp = process.env.VISION_LIVE_RTSP_BASE?.trim().replace(/\/$/, "") || "";
+        const envPrefix = (process.env.VISION_LIVE_PATH_PREFIX?.trim() || "").replace(
+          /[^a-zA-Z0-9_-]/g,
+          "",
+        );
+        const forced = process.env.VISION_FIELD_CAPTURE_MODE?.trim().toLowerCase();
+        const whipBase = mod.enabled ? mod.whip_base || envWhip : "";
+        const rtspBase = mod.enabled ? mod.rtsp_base || envRtsp : "";
+        const pathPrefix = (mod.path_prefix || envPrefix || "tg").replace(/[^a-zA-Z0-9_-]/g, "");
+        const path = `${pathPrefix || "tg"}_${s.credential_id}`;
+        const live_stream =
+          mod.enabled && whipBase
+            ? {
+                path,
+                whip_url: `${whipBase}/${path}/whip`,
+                rtsp_url: rtspBase ? `${rtspBase}/${path}` : null,
+              }
+            : null;
+        const capture_mode =
+          forced === "chunks" || forced === "stream"
+            ? forced
+            : live_stream
+              ? "stream"
+              : "chunks";
+        const reliability = normalizeVisionReliability(event?.vision_reliability);
+        return {
+          access_kind: s.access_kind,
+          vision_shadow_enabled: event?.vision_shadow_enabled ?? false,
+          event_id: s.event_id,
+          checkpoint_id: s.checkpoint_id,
+          credential_id: s.credential_id,
+          capture_mode,
+          live_stream,
+          live_overlay: packLiveOverlay(s.credential_id, s.event_id, s.checkpoint_id),
+          preview_delay_ms: reliability.preview_delay_ms,
+          vision_reliability: reliability,
+          modules: {
+            vision_live: {
+              enabled: mod.enabled,
+              configured: Boolean(mod.enabled && whipBase),
+            },
+          },
+        };
+      }),
+  );
+
+  /** Overlay ao vivo só (memória) — poll rápido no telemóvel sem query de módulos. */
+  app.get(
+    "/api/v1/field/vision/overlay",
+    { config: { rateLimit: { max: 600, timeWindow: "1 minute" } } },
+    async (req) =>
+      context(req, async (_c, s) => {
+        if (s.access_kind !== "vision_camera")
+          throw new HttpError(409, "HUMAN_ACCESS_MODE", "Este endpoint é só para acesso câmara");
+        return {
+          live_overlay: packLiveOverlay(s.credential_id, s.event_id, s.checkpoint_id),
+        };
+      }),
+  );
+
+  app.get(
+    "/api/v1/field/vision/candidates",
+    { config: { rateLimit: { max: 180, timeWindow: "1 minute" } } },
+    async (req) =>
+      context(req, async (c, s) => {
+        if (s.access_kind !== "vision_camera")
+          throw new HttpError(409, "HUMAN_ACCESS_MODE", "Este endpoint é só para acesso câmara");
+        const rows = (
+          await c.query(
+            `SELECT id, bib, t_ms, conf, track_id, frame, status, received_at, video_ref,
+                    reviewed_bib, COALESCE(reviewed_bib, bib) AS effective_bib,
+                    promoted_observation_id,
+                    box_x0, box_y0, box_x1, box_y1
+               FROM app.vision_candidates
+              WHERE organization_id=$1 AND event_id=$2 AND checkpoint_id=$3
+              ORDER BY received_at DESC, id DESC
+              LIMIT 200`,
+            [s.organization_id, s.event_id, s.checkpoint_id],
+          )
+        ).rows;
+        return {
+          items: rows.map((row) => {
+            const r = row as Record<string, unknown>;
+            const x0 = r.box_x0;
+            const y0 = r.box_y0;
+            const x1 = r.box_x1;
+            const y1 = r.box_y1;
+            const hasBox =
+              typeof x0 === "number" &&
+              typeof y0 === "number" &&
+              typeof x1 === "number" &&
+              typeof y1 === "number";
+            return {
+              ...row,
+              box: hasBox ? ([x0, y0, x1, y1] as [number, number, number, number]) : null,
+            };
+          }),
+        };
+      }),
+  );
+
+  /** H2 — estado do job sombra do próprio acesso câmara. */
+  app.get("/api/v1/field/vision/jobs/:id", async (req) =>
+    context(req, async (_c, s) => {
+      if (s.access_kind !== "vision_camera")
+        throw new HttpError(409, "HUMAN_ACCESS_MODE", "Este endpoint é só para acesso câmara");
+      const id = z.object({ id: uuid }).parse(req.params).id;
+      const job = getVisionJob(id);
+      if (
+        !job ||
+        job.organization_id !== s.organization_id ||
+        job.event_id !== s.event_id ||
+        job.checkpoint_id !== s.checkpoint_id ||
+        job.access_id !== s.credential_id
+      ) {
+        throw new HttpError(404, "NOT_FOUND", "Job não encontrado");
+      }
+      return {
+        id: job.id,
+        status: job.status,
+        error: job.error,
+        created_at: job.created_at,
+        started_at: job.started_at,
+        finished_at: job.finished_at,
+        video_name: job.video_name,
+        max_frames: job.max_frames,
+      };
+    }),
+  );
+
+  /**
+   * Sessão câmara: recebe chunk de vídeo (MediaRecorder) e dispara job sombra.
+   * Mesmo pipeline C1; access_id do aparelho vai no publish.
+   */
+  app.post(
+    "/api/v1/field/vision/chunk",
+    {
+      config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+      bodyLimit: 80 * 1024 * 1024,
+    },
+    async (req) => {
+      assertVisionRuntimeConfigured();
+      const session = await context(req, async (_c, s) => s);
+      if (session.access_kind !== "vision_camera")
+        throw new HttpError(409, "HUMAN_ACCESS_MODE", "Este endpoint é só para acesso câmara");
+
+      const enabled = await transaction(
+        pool,
+        async (c) => {
+          const row = (
+            await c.query<{ vision_shadow_enabled: boolean }>(
+              `SELECT vision_shadow_enabled FROM app.events
+               WHERE organization_id=$1 AND id=$2`,
+              [session.organization_id, session.event_id],
+            )
+          ).rows[0];
+          return row?.vision_shadow_enabled ?? false;
+        },
+        session.organization_id,
+      );
+      if (!enabled)
+        throw new HttpError(
+          409,
+          "VISION_SHADOW_DISABLED",
+          "Sombra de visão desligada neste evento",
+        );
+
+      const file = await req.file();
+      if (!file) throw new HttpError(422, "VALIDATION_ERROR", "Envie um ficheiro de vídeo");
+      let maxFrames = 40;
+      const fields = file.fields as Record<string, { value?: string } | undefined>;
+      const rawMax = fields?.max_frames?.value;
+      if (rawMax != null && Number.isFinite(Number(rawMax))) {
+        maxFrames = Math.min(120, Math.max(4, Math.floor(Number(rawMax))));
+      }
+      const saved = await saveUploadStream(
+        file.filename || `field-chunk-${Date.now()}.webm`,
+        file.file,
+      );
+      const job = await startVisionShadowJob({
+        pool,
+        organizationId: session.organization_id,
+        userId: session.credential_id,
+        eventId: session.event_id,
+        checkpointId: session.checkpoint_id,
+        videoPath: saved.absPath,
+        videoName: saved.videoName,
+        maxFrames,
+        deleteAfter: true,
+        accessId: session.credential_id,
+      });
+      await transaction(
+        pool,
+        async (c) => {
+          await audit(
+            c,
+            session.organization_id,
+            null,
+            "vision.field.chunk_uploaded",
+            job.id,
+            {
+              event_id: session.event_id,
+              checkpoint_id: session.checkpoint_id,
+              access_id: session.credential_id,
+              video_name: saved.videoName,
+            },
+            req.id,
+          );
+        },
+        session.organization_id,
+      );
+      return {
+        job_id: job.id,
+        status: job.status,
+        video_name: job.video_name,
+        max_frames: job.max_frames,
+      };
+    },
   );
 }

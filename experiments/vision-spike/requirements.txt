@@ -1,0 +1,19 @@
+# S1 — spike isolado. Instalar no venv de D:\tempogo-vision-spike\.venv
+# Python 3.12 recomendado.
+#
+# Pin pragmático após ensaio neste hardware (RTX 3050 / Win):
+# - paddleocr 2.7.3 (Apache-2.0); stub de imgaug no código para NumPy 2
+# - NÃO instalar opencv-python 4.6 puxado pelo meta do paddleocr; manter headless 4.12
+# - NÃO incluir ultralytics (AGPL)
+
+numpy==2.2.6
+opencv-python-headless==4.12.0.88
+PyYAML==6.0.3
+Pillow==11.3.0
+onnxruntime==1.24.4
+psutil==6.1.1
+paddlepaddle==3.0.0
+paddleocr==2.7.3
+easyocr==1.7.2
+scipy==1.15.3
+gradio>=4,<6

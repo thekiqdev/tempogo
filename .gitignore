@@ -8,8 +8,20 @@ coverage/
 tmp/
 *.log
 .DS_Store
+.data/
 
 !.env.homolog.example
 
 # Generated private installation configuration
 tempogo-runtime.env
+
+# Vision spike S1 — artefatos locais (venv/modelos/vídeos ficam no D:)
+experiments/vision-spike/**/.venv/
+experiments/vision-spike/**/__pycache__/
+experiments/vision-spike/**/*.pyc
+experiments/vision-spike/out/
+experiments/vision-spike/**/videos/
+experiments/vision-spike/**/*.mp4
+experiments/vision-spike/**/*.onnx
+experiments/vision-spike/**/*.pth
+experiments/vision-spike/**/*.pt

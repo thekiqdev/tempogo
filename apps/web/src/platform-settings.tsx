@@ -54,16 +54,55 @@ type WiclaxPool = {
   exhausted: boolean;
   items: PoolItem[];
 };
+type VisionLiveDefaults = {
+  whip_base: string;
+  rtsp_base: string;
+  path_prefix: string;
+};
+
 type Settings = {
   logo_data_url: string | null;
   mfa_required: boolean;
   version: number;
   wiclax_ports_text: string;
   wiclax_pool?: WiclaxPool;
+  vision_live_enabled: boolean;
+  vision_live_whip_base: string;
+  vision_live_rtsp_base: string;
+  vision_live_path_prefix: string;
+  vision_live_defaults: VisionLiveDefaults;
 };
+
+type SettingsTab = "geral" | "modulos";
+
+function applySettings(d: Record<string, unknown>): Settings {
+  const defaults = (d.vision_live_defaults as VisionLiveDefaults | undefined) ?? {
+    whip_base: "http://127.0.0.1:8889",
+    rtsp_base: "rtsp://127.0.0.1:8554",
+    path_prefix: "tg",
+  };
+  return {
+    logo_data_url: (d.logo_data_url as string | null) ?? null,
+    mfa_required: Boolean(d.mfa_required),
+    version: Number(d.version) || 0,
+    wiclax_ports_text: String(d.wiclax_ports_text ?? "3097-3116"),
+    wiclax_pool: d.wiclax_pool as WiclaxPool | undefined,
+    vision_live_enabled: Boolean(d.vision_live_enabled),
+    vision_live_whip_base: String(d.vision_live_whip_base ?? ""),
+    vision_live_rtsp_base: String(d.vision_live_rtsp_base ?? ""),
+    vision_live_path_prefix: String(d.vision_live_path_prefix ?? "tg") || "tg",
+    vision_live_defaults: {
+      whip_base: String(defaults.whip_base ?? "http://127.0.0.1:8889"),
+      rtsp_base: String(defaults.rtsp_base ?? "rtsp://127.0.0.1:8554"),
+      path_prefix: String(defaults.path_prefix ?? "tg") || "tg",
+    },
+  };
+}
+
 export function PlatformSettings({ csrf }: { csrf: string }) {
   const [data, setData] = useState<Settings | null>(null),
     [portsText, setPortsText] = useState("3097-3116"),
+    [tab, setTab] = useState<SettingsTab>("geral"),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
@@ -72,39 +111,42 @@ export function PlatformSettings({ csrf }: { csrf: string }) {
       .then(async (r) => {
         const d = await r.json();
         if (!r.ok) throw Error(d.error?.message);
-        setData(d);
-        setPortsText(d.wiclax_ports_text ?? "3097-3116");
+        const next = applySettings(d);
+        setData(next);
+        setPortsText(next.wiclax_ports_text);
       })
       .catch((e) => setError(e.message));
   }, []);
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function persist(
+    patch: Partial<Settings> & { ports?: string },
+    okNotice: string,
+  ) {
     if (busy || !data) return;
     setBusy(true);
     setError("");
     setNotice("");
+    const nextDraft = { ...data, ...patch };
     try {
       const r = await fetch("/api/v1/platform/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
         body: JSON.stringify({
-          logo_data_url: data.logo_data_url,
-          mfa_required: data.mfa_required,
-          wiclax_ports: portsText,
-          version: data.version,
+          logo_data_url: nextDraft.logo_data_url,
+          mfa_required: nextDraft.mfa_required,
+          wiclax_ports: patch.ports ?? portsText,
+          vision_live_enabled: nextDraft.vision_live_enabled,
+          vision_live_whip_base: "",
+          vision_live_rtsp_base: "",
+          vision_live_path_prefix: "tg",
+          version: nextDraft.version,
         }),
       });
       const d = await r.json();
       if (!r.ok) throw Error(d.error?.message ?? "Não foi possível salvar.");
-      setData({
-        logo_data_url: d.logo_data_url,
-        mfa_required: d.mfa_required,
-        version: d.version,
-        wiclax_ports_text: d.wiclax_ports_text,
-        wiclax_pool: d.wiclax_pool,
-      });
-      setPortsText(d.wiclax_ports_text ?? portsText);
-      setNotice("Configurações salvas.");
+      const next = applySettings(d);
+      setData(next);
+      setPortsText(next.wiclax_ports_text);
+      setNotice(okNotice);
       window.dispatchEvent(new Event("platform:saved"));
       window.dispatchEvent(new Event("platform:settings"));
       if (d.requires_login) window.dispatchEvent(new Event("platform:session-required"));
@@ -113,6 +155,21 @@ export function PlatformSettings({ csrf }: { csrf: string }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    await persist(
+      {},
+      tab === "modulos" ? "Módulos guardados." : "Configurações salvas.",
+    );
+  }
+
+  async function toggleVisionLive(enabled: boolean) {
+    await persist(
+      { vision_live_enabled: enabled },
+      enabled ? "Visão live activada." : "Visão live desactivada.",
+    );
   }
   async function upload(file?: File) {
     if (!file || !data) return;
@@ -152,6 +209,29 @@ export function PlatformSettings({ csrf }: { csrf: string }) {
         <p>Carregando configurações…</p>
       ) : (
         <>
+          <nav className="crm-tabs" aria-label="Secções de configurações">
+            {(
+              [
+                ["geral", "Geral"],
+                ["modulos", "Módulos"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-current={tab === id ? "page" : undefined}
+                onClick={() => {
+                  setTab(id);
+                  setNotice("");
+                  setError("");
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+
+          <div hidden={tab !== "geral"}>
           <section className="platform-settings-card">
             <h2>Identidade da plataforma</h2>
             <p>Personalize o logo exibido no acesso e no painel do superadmin.</p>
@@ -295,11 +375,64 @@ export function PlatformSettings({ csrf }: { csrf: string }) {
               </>
             )}
           </section>
-          <div>
-            <button className="primary" disabled={busy}>
-              {busy ? "Salvando…" : "Salvar configurações"}
-            </button>
           </div>
+
+          <div hidden={tab !== "modulos"}>
+            <section className="platform-settings-card">
+              <h2>Visão live (câmara IA)</h2>
+              <p>
+                Liga o stream contínuo no telemóvel. As bases WHIP/RTSP são preenchidas
+                automaticamente com o IP da rede deste servidor — sem configuração manual.
+              </p>
+              <label className="platform-security-toggle">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  disabled={busy}
+                  checked={data.vision_live_enabled}
+                  onChange={(e) => {
+                    void toggleVisionLive(e.target.checked);
+                  }}
+                />
+                <span>
+                  {busy
+                    ? "A guardar…"
+                    : data.vision_live_enabled
+                      ? "Visão live ligada"
+                      : "Ligar Visão live"}
+                </span>
+              </label>
+              <p className="platform-settings-hint">
+                Automático: WHIP{" "}
+                <code>
+                  {data.vision_live_enabled
+                    ? data.vision_live_whip_base || data.vision_live_defaults.whip_base
+                    : data.vision_live_defaults.whip_base}
+                </code>
+                {" · "}
+                RTSP{" "}
+                <code>
+                  {data.vision_live_enabled
+                    ? data.vision_live_rtsp_base || data.vision_live_defaults.rtsp_base
+                    : data.vision_live_defaults.rtsp_base}
+                </code>
+                {" · "}
+                path <code>{data.vision_live_defaults.path_prefix}_&lt;acesso&gt;</code>
+              </p>
+              <p>
+                Antes do telemóvel: MediaMTX a correr (
+                <code>.\scripts\mediamtx-l3-up.ps1</code>).
+              </p>
+            </section>
+          </div>
+
+          {tab === "geral" && (
+            <div>
+              <button className="primary" disabled={busy}>
+                {busy ? "Salvando…" : "Salvar configurações"}
+              </button>
+            </div>
+          )}
         </>
       )}
     </form>

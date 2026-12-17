@@ -139,3 +139,10 @@ Consultar [regras e arquitetura do super admin](39-super-admin-regras-e-arquitet
 ## Integração Wiclax
 
 - [Plano e MVP de envio de passagens](56-wiclax-integracao.md): bridge TCP (Generic/My system), etapas WX-01 a WX-03 e uso com `npm run wiclax:bridge`.
+
+## Visão computacional
+
+- [Auditoria da RFC-001](57-auditoria-visao-computacional.md): veredito de simplificar a stack proposta, reaproveitamento do núcleo atual e sprints S0–S8.
+- [Spike S1](../experiments/vision-spike/README.md): ambiente Python isolado, critérios e pipelines ROI/OCR/detector. Artefatos em `D:\tempogo-vision-spike\`.
+- [Relatório S1](58-relatorio-s1-vision-spike.md): preenchimento após vídeo real autorizado — incompleto até a medição.
+- [MLOps visual CVAT + ClearML](59-mlops-visual-cvat-clearml.md): anotação/treino por UI; Super Admin publica; plano S1 → S1b → S6a/b. Sem implementação até aprovação.

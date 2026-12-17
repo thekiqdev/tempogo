@@ -1,5 +1,6 @@
 import type { Writable } from "node:stream";
 import cookie from "@fastify/cookie";
+import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
 import type { ApiError, Liveness, Readiness } from "@tempogo/contracts";
 import Fastify, { LogController } from "fastify";
@@ -11,6 +12,7 @@ import { registerEvents } from "./events.js";
 import { installOperations } from "./operations.js";
 import { registerPlatform } from "./platform.js";
 import { rateKey } from "./rate-key.js";
+import { registerVisionShadow } from "./vision-shadow.js";
 
 export function buildApp(
   checkDatabase: () => Promise<void>,
@@ -28,9 +30,13 @@ export function buildApp(
     requestIdHeader: false,
     ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
     bodyLimit: 1024 * 64,
-    requestTimeout: 10_000,
+    // Upload de vídeo sombra (C1) pode ultrapassar 10s; jobs correm em fundo após o POST.
+    requestTimeout: 15 * 60 * 1000,
   });
   app.register(cookie);
+  app.register(multipart, {
+    limits: { fileSize: 512 * 1024 * 1024, files: 1, fields: 12 },
+  });
   app.register(rateLimit, {
     max: 120,
     timeWindow: "1 minute",
@@ -44,6 +50,7 @@ export function buildApp(
       if (options.platform) registerPlatform(app, options.platform);
       registerEvents(app, options.pool, auth);
       registerCapture(app, options, auth);
+      registerVisionShadow(app, options, auth);
     }
     app.get<{ Reply: Liveness }>("/api/v1/health/live", async () => ({ status: "ok" }));
     app.get<{ Reply: Readiness }>("/api/v1/health/ready", async (_request, reply) => {

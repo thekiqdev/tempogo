@@ -22,6 +22,8 @@ export type FieldSession = {
   event_name: string;
   checkpoint_name: string;
   label: string;
+  /** human = captura manual; vision_camera = página de câmara IA */
+  access_kind?: "human" | "vision_camera";
   state: string;
   expires_at: string | null;
   csrf_token: string;

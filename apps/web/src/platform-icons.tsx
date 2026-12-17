@@ -11,6 +11,7 @@ const shapes: Record<string, string> = {
   "super-admins": "M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M8 12l3 3 5-6",
   convites: "M3 5h18v14H3z M3 6l9 7 9-7",
   auditoria: "M12 3a9 9 0 1 0 9 9a9 9 0 0 0-9-9 M12 7v5l3 2",
+  modelos: "M4 6h16v4H4z M4 14h7v4H4z M13 14h7v4h-7z",
 };
 export function PlatformIcon({ name, ...props }: { name: string } & SVGProps<SVGSVGElement>) {
   return (

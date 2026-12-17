@@ -4,11 +4,14 @@ import { api } from "./api";
 import { HeaderActions } from "./page-header";
 import { IntegrationsAccordion } from "./wiclax-panel";
 
+type AccessKind = "human" | "vision_camera";
+
 type Access = {
   id: string;
   code: string;
   label: string;
   operator_name?: string;
+  access_kind?: AccessKind;
   last_seen_at?: string | null;
   pending?: number | null;
   sending?: number | null;
@@ -21,6 +24,11 @@ type Access = {
   online?: boolean;
   password?: string;
   access_url?: string | null;
+};
+
+const accessKindLabel: Record<AccessKind, string> = {
+  human: "Humano",
+  vision_camera: "Câmara (IA)",
 };
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [status, setStatus] = useState("");
@@ -158,6 +166,7 @@ export function AccessPanel({
     [showHistory, setShowHistory] = useState(false),
     [operator, setOperator] = useState("");
   const [label, setLabel] = useState(""),
+    [accessKind, setAccessKind] = useState<AccessKind>("human"),
     [replacing, setReplacing] = useState<Access | null>(null),
     [revoking, setRevoking] = useState<Access | null>(null);
   const [live, setLive] = useState(false);
@@ -206,12 +215,14 @@ export function AccessPanel({
     setCreating(false);
     setOperator("");
     setLabel("");
+    setAccessKind("human");
   }
   function prepareReplacement(access: Access) {
     setCreating(false);
     setOperator(access.operator_name ?? "");
     setReplacing(access);
     setLabel(access.label);
+    setAccessKind(access.access_kind ?? "human");
     setIssued(null);
     setError("");
     setRevoking(null);
@@ -272,6 +283,7 @@ export function AccessPanel({
       const generated = await api<Access>("/checkpoints/" + point + "/access", "POST", {
         label: data.get("label"),
         operator_name: operator,
+        access_kind: accessKind,
         ...(replacing ? { replace_access_id: replacing.id } : {}),
       });
       setIssued(generated);
@@ -305,9 +317,10 @@ export function AccessPanel({
   }
   const accessForm = (
     <form ref={form} onSubmit={issue} className="panel access-create-form">
-      <h3>{replacing ? "Redefinir acesso" : "Novo aparelho na equipe"}</h3>
+      <h3>{replacing ? "Redefinir acesso" : "Novo acesso no checkpoint"}</h3>
       <p className="muted access-form-intro">
-        Identifique o aparelho e o operador. O acesso fica disponível até o encerramento do evento.
+        No mesmo posto pode haver aparelhos humanos e câmaras IA. O acesso fica válido até encerrar
+        o evento.
       </p>
       {replacing && (
         <p className="next-hint">
@@ -316,19 +329,55 @@ export function AccessPanel({
           link serão gerados.
         </p>
       )}
+      <fieldset className="kind-options">
+        <legend>Tipo de acesso</legend>
+        <label className={accessKind === "human" ? "selected" : ""}>
+          <input
+            type="radio"
+            name="access_kind"
+            checked={accessKind === "human"}
+            disabled={busy}
+            onChange={() => setAccessKind("human")}
+          />
+          <span>
+            <strong>Humano</strong>
+            <small>Telemóvel / operador — captura manual</small>
+          </span>
+        </label>
+        <label className={accessKind === "vision_camera" ? "selected" : ""}>
+          <input
+            type="radio"
+            name="access_kind"
+            checked={accessKind === "vision_camera"}
+            disabled={busy}
+            onChange={() => setAccessKind("vision_camera")}
+          />
+          <span>
+            <strong>Câmara (IA)</strong>
+            <small>Mesmo link → ecrã de câmara no telemóvel (sombra)</small>
+          </span>
+        </label>
+      </fieldset>
+      {accessKind === "human" ? (
+        <label>
+          Operador responsável (opcional)
+          <input
+            value={operator}
+            onChange={(e) => setOperator(e.target.value)}
+            disabled={busy}
+            maxLength={120}
+            placeholder="Ex.: Ana Souza"
+            autoComplete="off"
+          />
+        </label>
+      ) : (
+        <p className="field-help" role="status">
+          Acesso de câmara não entra na tela do operador. O worker de visão (F2) usa este posto; a
+          fusão com o humano (1º horário) é regra futura de produto.
+        </p>
+      )}
       <label>
-        Operador responsável (opcional)
-        <input
-          value={operator}
-          onChange={(e) => setOperator(e.target.value)}
-          disabled={busy}
-          maxLength={120}
-          placeholder="Ex.: Ana Souza"
-          autoComplete="off"
-        />
-      </label>
-      <label>
-        Identificação do aparelho
+        Identificação
         <input
           value={label}
           onChange={(e) => setLabel(e.target.value)}
@@ -337,7 +386,11 @@ export function AccessPanel({
           required
           minLength={2}
           maxLength={80}
-          placeholder="Ex.: Celular 01 · faixa esquerda"
+          placeholder={
+            accessKind === "vision_camera"
+              ? "Ex.: Câmara chegada · faixa direita"
+              : "Ex.: Celular 01 · faixa esquerda"
+          }
         />
       </label>
       {replacing && error && (
@@ -361,12 +414,19 @@ export function AccessPanel({
   const issuedDetails = issued ? (
     <div className="issued-access" role="status">
       <h3>Acesso gerado</h3>
-      <p>Compartilhe o código ou o link. O operador informará o próprio nome para entrar.</p>
+      {(issued.access_kind ?? "human") === "vision_camera" ? (
+        <p>
+          Câmara (IA): partilhe o <strong>mesmo link/código</strong>. No telemóvel abre a página de
+          câmara (não a captura manual).
+        </p>
+      ) : (
+        <p>Compartilhe o código ou o link. O operador informará o próprio nome para entrar.</p>
+      )}
       <p>
         Código: <strong data-testid="issued-code">{issued!.code}</strong>
         <CopyButton value={issued!.code} label="Copiar código" />
       </p>
-      {issued.access_url && <AccessLink url={issued.access_url} />}
+      {issued.access_url ? <AccessLink url={issued.access_url} /> : null}
       <button className="secondary" onClick={() => setIssued(null)}>
         Concluir
       </button>
@@ -476,7 +536,8 @@ export function AccessPanel({
       {live && <LiveAccess key={point} eventId={eventId} checkpointId={point} />}
       <div className="access-help">
         <p>
-          Um acesso por aparelho. Identifique o operador para acompanhar os registros da equipe.
+          Um acesso por aparelho ou câmara. Humanos e IA no mesmo posto; a regra de 1º horário na
+          fusão oficial virá depois do go live.
         </p>
         <a href="/checkpoint" target="_blank" rel="noreferrer">
           Abrir tela do operador ↗
@@ -562,21 +623,28 @@ export function AccessPanel({
                   </span>
                   <strong>{i.label}</strong>
                   <div className="access-status-badges">
+                    <span className="badge active">
+                      {accessKindLabel[(i.access_kind ?? "human") as AccessKind]}
+                    </span>
                     <span className={"badge " + (!i.revoked_at && !i.event_closed ? "active" : "")}>
                       {i.revoked_at ? "Revogado" : i.event_closed ? "Evento encerrado" : "Ativo"}
                     </span>
-                    <span
-                      className={
-                        "badge access-presence-badge " +
-                        (i.online && !i.revoked_at && !i.event_closed ? "is-online" : "")
-                      }
-                    >
-                      {i.online && !i.revoked_at && !i.event_closed ? "● Online" : "○ Offline"}
-                    </span>
+                    {(i.access_kind ?? "human") === "human" ? (
+                      <span
+                        className={
+                          "badge access-presence-badge " +
+                          (i.online && !i.revoked_at && !i.event_closed ? "is-online" : "")
+                        }
+                      >
+                        {i.online && !i.revoked_at && !i.event_closed ? "● Online" : "○ Offline"}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
                 <p className="access-operator">
-                  {i.operator_name || "Operador não informado"} · Captura manual
+                  {(i.access_kind ?? "human") === "vision_camera"
+                    ? "Câmara IA — link abre leitura por vídeo"
+                    : `${i.operator_name || "Operador não informado"} · Captura manual`}
                 </p>
                 <div className="access-card-facts">
                   <p>
@@ -588,30 +656,50 @@ export function AccessPanel({
                     <small>Disponibilidade</small>
                     <strong>Até encerrar o evento</strong>
                   </p>
+                  {(i.access_kind ?? "human") === "vision_camera" ? (
+                    <p>
+                      <small>access_id (worker live L2)</small>
+                      <b style={{ fontSize: "0.85rem", wordBreak: "break-all" }}>{i.id}</b>
+                      <CopyButton value={i.id} label={"Copiar access_id de " + i.label} />
+                    </p>
+                  ) : null}
                 </div>
-                {i.access_url && (
+                {i.access_url ? (
                   <AccessLink url={i.access_url} label={"Copiar link de acesso de " + i.label} />
-                )}
-                <div className="access-device-status">
-                  <small>
-                    Último contato:{" "}
-                    {i.last_seen_at
-                      ? new Date(i.last_seen_at).toLocaleString("pt-BR")
-                      : "Ainda não recebido"}
-                  </small>
-                  <small>
-                    {i.pending == null
-                      ? "Fila ainda não informada"
-                      : `${i.pending} pendentes · ${i.sending ?? 0} enviando · ${i.blocked ?? 0} bloqueados`}
-                    {i.stale && i.last_seen_at ? " (última informação recebida)" : ""}
-                  </small>
-                  {(i.active_sessions ?? 0) > 1 && (
-                    <small className="error">
-                      Este código tem mais de uma sessão válida. Use um acesso por aparelho para não
-                      misturar o acompanhamento.
+                ) : null}
+                {(i.access_kind ?? "human") === "human" ? (
+                  <div className="access-device-status">
+                    <small>
+                      Último contato:{" "}
+                      {i.last_seen_at
+                        ? new Date(i.last_seen_at).toLocaleString("pt-BR")
+                        : "Ainda não recebido"}
                     </small>
-                  )}
-                </div>
+                    <small>
+                      {i.pending == null
+                        ? "Fila ainda não informada"
+                        : `${i.pending} pendentes · ${i.sending ?? 0} enviando · ${i.blocked ?? 0} bloqueados`}
+                      {i.stale && i.last_seen_at ? " (última informação recebida)" : ""}
+                    </small>
+                    {(i.active_sessions ?? 0) > 1 && (
+                      <small className="error">
+                        Este código tem mais de uma sessão válida. Use um acesso por aparelho para não
+                        misturar o acompanhamento.
+                      </small>
+                    )}
+                  </div>
+                ) : (
+                  <div className="access-device-status">
+                    <small>
+                      Mesmo link do humano → ecrã de câmara no telemóvel. Sombra tem de estar ligada.
+                    </small>
+                    {(i.active_sessions ?? 0) > 0 ? (
+                      <small>● Sessão de campo activa</small>
+                    ) : (
+                      <small>○ Ainda sem sessão de campo</small>
+                    )}
+                  </div>
+                )}
               </div>
               {replacing?.id === i.id && accessForm}
               {issued && issuedAnchor === i.slotId && issuedDetails}

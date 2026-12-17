@@ -23,7 +23,11 @@ export type RaceEvent = {
   paused_for_edit?: boolean;
   laps?: number;
   min_lap_seconds?: number;
+  vision_shadow_enabled?: boolean;
 };
+/** Tipo de acesso no checkpoint (F1 realinhado): câmara é acesso, não modo do posto. */
+export type CheckpointAccessKind = "human" | "vision_camera";
+
 export type Checkpoint = {
   online_devices?: number;
   id: string;

@@ -1,0 +1,23 @@
+# MediaMTX — ensaio L3/L3b (telemóvel WHIP H264 → RTSP para shadow_live)
+# Docker: docker compose -f infra/compose.mediamtx-l3.yaml up -d
+# O worker lê directamente tg_<access> via FFmpeg (não OpenCV/RTSP).
+
+logLevel: info
+
+webrtc: yes
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+webrtcAllowOrigin: "*"
+webrtcAdditionalHosts: [192.168.0.85]
+
+rtsp: yes
+rtspAddress: :8554
+rtspTransports: [tcp]
+
+pathDefaults:
+  source: publisher
+  record: no
+
+paths:
+  all_others:

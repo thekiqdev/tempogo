@@ -5080,3 +5080,460 @@ p {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Campo ? c�mara IA + quadro cronometragem (L1 / L1.1) */
+.field-app.field-camera {
+  max-width: min(1440px, 100%);
+  width: 100%;
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+  box-sizing: border-box;
+}
+.field-app.field-camera .operator-capture,
+.field-app.field-camera .operator-camera {
+  max-width: none;
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+}
+.field-app.field-camera .operator-panel {
+  max-width: none;
+  width: 100%;
+}
+.field-app.field-camera .operator-camera {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  flex: 1;
+}
+.field-camera-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(280px, 3fr);
+  gap: 16px;
+  align-items: stretch;
+  min-height: 0;
+  flex: 1;
+  width: 100%;
+}
+.field-camera-preview {
+  position: relative;
+  background: #0b1214;
+  border-radius: 16px;
+  overflow: hidden;
+  min-height: 56vh;
+  max-height: none;
+  aspect-ratio: auto;
+  margin: 0;
+  width: 100%;
+}
+.field-camera-preview-lg {
+  min-height: min(72vh, 820px);
+}
+.field-camera-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background: #000;
+  min-height: inherit;
+}
+.field-camera-video.is-delayed-source {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+.field-camera-delay-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.field-camera-finish-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0;
+  border-left: 2px dashed rgba(255, 220, 80, 0.75);
+  box-shadow: 0 0 0 12px rgba(255, 220, 80, 0.08);
+  transform: translateX(-50%);
+  z-index: 1;
+  pointer-events: none;
+}
+.field-camera-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: #c5d0d4;
+  pointer-events: none;
+}
+.field-camera-live {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: rgba(180, 30, 30, 0.92);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 999px;
+  z-index: 2;
+  pointer-events: none;
+}
+.field-camera-processing {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #dce8eb;
+  background: rgba(8, 16, 18, 0.72);
+  border: 1px solid rgba(212, 160, 23, 0.45);
+  border-radius: 999px;
+  padding: 6px 10px;
+  animation: field-camera-processing-pulse 1.6s ease-in-out infinite;
+}
+.field-camera-boxes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+.field-camera-box {
+  position: absolute;
+  border: 2px solid rgba(46, 204, 113, 0.95);
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.field-camera-box.is-peito {
+  border-color: rgba(241, 196, 15, 0.95);
+}
+.field-camera-box.is-provisional {
+  border-color: rgba(230, 126, 34, 0.95);
+}
+.field-camera-box.is-locked,
+.field-camera-box.is-bib {
+  border-color: rgba(46, 204, 113, 0.95);
+}
+.field-camera-box-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translateY(-100%);
+  margin-top: -2px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #0b1518;
+  background: rgba(46, 204, 113, 0.95);
+  border-radius: 4px 4px 0 0;
+  white-space: nowrap;
+}
+.field-camera-box-label.is-peito {
+  background: rgba(241, 196, 15, 0.92);
+  color: #1a1400;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  font-size: 11px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Peito só no telemóvel (COCO) — ainda sem bib do worker. */
+.field-camera-box-label.is-peito[data-local="1"] {
+  background: rgba(241, 196, 15, 0.55);
+  font-weight: 500;
+}
+.field-camera-box-label.is-provisional {
+  background: rgba(230, 126, 34, 0.95);
+  color: #1a1000;
+}
+.field-camera-box-label.is-locked,
+.field-camera-box-label.is-bib {
+  background: rgba(46, 204, 113, 0.95);
+  color: #0b1518;
+}
+.field-camera-hud {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  min-width: 28%;
+  max-width: 56%;
+  text-align: center;
+  background: rgba(8, 16, 18, 0.72);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  padding: 6px 12px;
+  z-index: 2;
+  pointer-events: none;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.field-camera-hud.is-pulse {
+  border-color: rgba(212, 160, 23, 0.7);
+  box-shadow: 0 0 0 3px rgba(212, 160, 23, 0.16);
+  transform: translateX(-50%) scale(1.02);
+}
+.field-camera-hud-label {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.field-camera-hud strong {
+  font-size: clamp(1.5rem, 6vw, 2.25rem);
+  letter-spacing: 0.05em;
+  line-height: 1.1;
+}
+.field-camera-hud-meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #b7c6cb;
+  letter-spacing: 0.04em;
+}
+@keyframes field-camera-processing-pulse {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.field-timing-board {
+  --timing-ink: #e8f0f2;
+  --timing-muted: #8fa3aa;
+  --timing-line: rgba(232, 240, 242, 0.12);
+  --timing-accent: #d4a017;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: linear-gradient(165deg, #152024 0%, #0c1214 55%, #10181b 100%);
+  color: var(--timing-ink);
+  border: 1px solid #243036;
+  border-radius: 16px;
+  padding: 14px 14px 10px;
+  overflow: hidden;
+}
+.field-timing-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.field-timing-kicker {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--timing-accent);
+  font-weight: 700;
+}
+.field-timing-head h3 {
+  margin: 2px 0 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.field-timing-count {
+  min-width: 2.4rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: 1.35rem;
+  line-height: 1;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(212, 160, 23, 0.14);
+  color: var(--timing-accent);
+  border: 1px solid rgba(212, 160, 23, 0.35);
+}
+.field-timing-cols,
+.field-timing-list li {
+  display: grid;
+  grid-template-columns: 2rem minmax(4.75rem, 1fr) 6.75rem 3rem;
+  gap: 10px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.field-timing-cols-grouped,
+.field-timing-list li.field-timing-row-grouped {
+  grid-template-columns: 2rem minmax(3.75rem, 1fr) 6.25rem 2.25rem 2.75rem;
+  gap: 8px;
+}
+.field-timing-cols {
+  padding: 0 6px 8px;
+  border-bottom: 1px solid var(--timing-line);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--timing-muted);
+  font-weight: 700;
+}
+.field-timing-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  flex: 1 1 auto;
+  min-height: 12rem;
+  max-height: min(70vh, 820px);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(232, 240, 242, 0.28) transparent;
+}
+.field-timing-list::-webkit-scrollbar {
+  width: 6px;
+}
+.field-timing-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.field-timing-list::-webkit-scrollbar-thumb {
+  background: rgba(232, 240, 242, 0.28);
+  border-radius: 999px;
+}
+.field-timing-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(232, 240, 242, 0.45);
+}
+.field-timing-list li {
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--timing-line);
+}
+.field-timing-list li.is-latest {
+  background: linear-gradient(90deg, rgba(212, 160, 23, 0.16), transparent 70%);
+}
+.field-timing-list li.is-fresh {
+  animation: field-timing-fresh 1.2s ease;
+}
+@keyframes field-timing-fresh {
+  0% {
+    background: rgba(212, 160, 23, 0.35);
+  }
+  100% {
+    background: transparent;
+  }
+}
+.field-timing-pos {
+  color: var(--timing-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.field-timing-bib {
+  font-size: clamp(1.2rem, 2vw, 1.55rem);
+  letter-spacing: 0.06em;
+  font-weight: 800;
+  line-height: 1.1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.field-timing-time {
+  font-family: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  font-size: 0.9rem;
+  color: #c9d8dc;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.field-timing-n {
+  text-align: right;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #c9d8dc;
+  white-space: nowrap;
+}
+.field-timing-conf {
+  text-align: right;
+  font-size: 0.8rem;
+  color: var(--timing-muted);
+  white-space: nowrap;
+}
+.field-timing-empty {
+  margin: 24px 8px;
+  color: var(--timing-muted);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+.field-timing-foot {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--timing-muted);
+  letter-spacing: 0.02em;
+}
+
+.field-camera-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: grid;
+  gap: 10px;
+}
+.field-camera-list li {
+  display: grid;
+  gap: 2px;
+  padding: 12px;
+  border: 1px solid #d7e0e3;
+  border-radius: 12px;
+  background: #fff;
+}
+.field-camera-list strong {
+  font-size: 1.5rem;
+  letter-spacing: 0.04em;
+}
+@media (max-width: 1100px) {
+  .field-camera-stage {
+    grid-template-columns: minmax(0, 65fr) minmax(260px, 35fr);
+  }
+}
+@media (max-width: 900px) {
+  .field-app.field-camera {
+    max-width: 100%;
+  }
+  .field-camera-stage {
+    grid-template-columns: 1fr;
+  }
+  .field-camera-preview,
+  .field-camera-preview-lg {
+    min-height: 46vh;
+  }
+  .field-timing-list {
+    max-height: 40vh;
+    min-height: 10rem;
+  }
+  .field-timing-cols,
+  .field-timing-list li {
+    grid-template-columns: 2rem minmax(4.5rem, 1fr) 6.5rem 2.75rem;
+  }
+  .field-timing-cols-grouped,
+  .field-timing-list li.field-timing-row-grouped {
+    grid-template-columns: 1.75rem minmax(3.25rem, 1fr) 5.75rem 2rem 2.5rem;
+    gap: 6px;
+  }
+}
+@media (max-width: 600px) {
+  .field-camera-preview,
+  .field-camera-preview-lg {
+    min-height: 48vh;
+    border-radius: 12px;
+  }
+  .field-timing-board {
+    border-radius: 12px;
+  }
+  .field-app.field-camera .operator-camera .register {
+    width: 100%;
+  }
+}

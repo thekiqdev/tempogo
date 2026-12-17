@@ -1,0 +1,16 @@
+# MediaMTX — L3b (WHIP telemóvel → RTSP worker)
+# Uso:
+#   docker compose -f infra/compose.mediamtx-l3.yaml up -d
+# Portas no host: 8554 (RTSP), 8889 (WHIP/WebRTC), 8189/udp (ICE)
+name: tempogo-mediamtx-l3
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1.11.3-ffmpeg
+    restart: unless-stopped
+    volumes:
+      - ./mediamtx-l3.yml:/mediamtx.yml:ro
+    ports:
+      - "8554:8554"
+      - "8889:8889"
+      - "8189:8189/udp"
+      - "8189:8189/tcp"

@@ -1,0 +1,54 @@
+# Copie para D:\tempogo-vision-spike\config.yaml e ajuste.
+# Caminhos absolutos no D: evitam encher o disco C:.
+
+workspace: "D:/tempogo-vision-spike"
+video: "D:/tempogo-vision-spike/videos/COLOCAR_VIDEO_AUTORIZADO.mp4"
+ground_truth: "D:/tempogo-vision-spike/ground_truth/cruzamentos.jsonl"
+models_dir: "D:/tempogo-vision-spike/models"
+out_dir: "D:/tempogo-vision-spike/out"
+
+# ROI normalizada (0–1) relativa ao quadro: [x0, y0, x1, y1]
+# Ajuste após inspecionar um frame; não use o conjunto de teste para caçar limiar.
+roi: [0.25, 0.35, 0.75, 0.75]
+
+# Processar 1 a cada N frames (1 = todos). Comece com 5–10 para ensaio rápido.
+frame_stride: 5
+
+# Janela de associação predição ↔ ground truth (ms do arquivo de vídeo)
+association_window_ms: 1000
+
+# Formato do peito no evento (regex). TempoGo MVP: 1–8 dígitos.
+bib_pattern: "^[0-9]{1,8}$"
+
+# Linha virtual opcional (fração da altura). null = desliga cruzamento por linha.
+# crossing_line_y: 0.55
+crossing_line_y: null
+
+pipelines:
+  - roi_paddle
+  - roi_easy
+  - person_hog_paddle
+  - person_hog_easy
+  - person_yolox_paddle
+  - person_yolox_easy
+  - fullframe_paddle
+  - fullframe_easy
+
+yolox:
+  onnx_path: "D:/tempogo-vision-spike/models/yolox_nano.onnx"
+  input_size: 416
+  conf_threshold: 0.4
+  # COCO class 0 = person
+  person_class_id: 0
+  # Fração superior do bbox da pessoa usada para OCR (torso/peito)
+  torso_top: 0.15
+  torso_bottom: 0.65
+
+ocr:
+  languages: ["en"]
+  # GPU se disponível; falha silenciosa cai para CPU
+  use_gpu: true
+  min_confidence: 0.3
+
+resources:
+  sample_every_n_frames: 10

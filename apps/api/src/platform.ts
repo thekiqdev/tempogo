@@ -7,6 +7,7 @@ import { newTotpSecret, platformCipher, verifyTotp } from "./platform-crypto.js"
 import { deliverInvitations, registerOrganizations } from "./platform-management.js";
 import { registerOverview } from "./platform-overview.js";
 import { platformSettings, registerPlatformSettings } from "./platform-settings.js";
+import { registerPlatformVisionModels } from "./platform-vision-models.js";
 import { csrfFor, digest, equal, hashPassword, token, verifyPassword } from "./security.js";
 export type PlatformOptions = {
   pool: pg.Pool;
@@ -198,6 +199,7 @@ export function registerPlatform(app: FastifyInstance, o: PlatformOptions) {
   registerAccounts(app, o, session);
   registerOverview(app, o, session);
   registerPlatformSettings(app, o, session);
+  registerPlatformVisionModels(app, o, session);
   let delivering: Promise<unknown> | undefined;
   const deliver = () => {
     if (!delivering)

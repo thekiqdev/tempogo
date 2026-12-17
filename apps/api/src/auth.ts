@@ -99,7 +99,15 @@ export function authService(options: AuthOptions) {
   function register(app: FastifyInstance) {
     app.addHook("onRequest", async (req, reply) => {
       if (req.url.startsWith("/api/v1/auth")) reply.header("Cache-Control", "no-store");
-      if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers.origin !== options.origin)
+      // Workers máquina (Bearer 64 hex) não enviam Origin de browser — CSRF cookie não se aplica.
+      const workerBearer = /^Bearer\s+[a-f0-9]{64}$/i.test(
+        String(req.headers.authorization ?? ""),
+      );
+      if (
+        !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
+        !workerBearer &&
+        req.headers.origin !== options.origin
+      )
         throw new HttpError(403, "ORIGIN_INVALID", "Origem não permitida");
     });
     app.post("/api/v1/auth/password/change-initial", async (req) => {

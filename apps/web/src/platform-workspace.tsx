@@ -7,11 +7,13 @@ import { InvitationDirectory } from "./platform-invitations";
 import { Organizations } from "./platform-organizations";
 import { AuditPanel, OverviewPanel } from "./platform-overview";
 import { PlatformLogo, PlatformSettings, useMfaRequired } from "./platform-settings";
+import { PlatformVisionModels } from "./platform-vision-models";
 
 const links = [
   ["", "Visão geral", "◫"],
   ["organizacoes", "Organizações", "▦"],
   ["super-admins", "Super admins", "◇"],
+  ["modelos", "Modelos visão", "▣"],
   ["convites", "Convites", "✉"],
   ["auditoria", "Auditoria", "≡"],
   ["configuracoes", "Configurações", "⚙"],
@@ -297,6 +299,8 @@ export function PlatformWorkspace({
               </p>
             ) : section === "convites" ? (
               <InvitationDirectory csrf={csrf} />
+            ) : section === "modelos" ? (
+              <PlatformVisionModels csrf={csrf} />
             ) : section === "configuracoes" ? (
               <PlatformSettings csrf={csrf} />
             ) : section === "auditoria" ? (

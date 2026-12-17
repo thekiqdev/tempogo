@@ -14,6 +14,7 @@ import {
   saveIntent,
   savePreparation,
 } from "./field-store";
+import { FieldCamera } from "./field-camera";
 import { ReviewRequest } from "./review-request";
 
 type Passage = {
@@ -123,7 +124,21 @@ export function FieldApp() {
   }
   if (loading) return <main className="boot">Conectando ao checkpoint…</main>;
   if (session)
-    return (
+    return session.access_kind === "vision_camera" ? (
+      <FieldCamera
+        key={session.session_id}
+        session={session}
+        onExit={() => {
+          setSession(null);
+          setPrepared(null);
+          setCode("");
+          setOperator("");
+          setLink({ code: "", token: null });
+          setError("");
+          history.replaceState(null, "", "/checkpoint");
+        }}
+      />
+    ) : (
       <Capture
         key={session.session_id}
         session={session}
@@ -145,8 +160,7 @@ export function FieldApp() {
       <p className="eyebrow">TempoGo · EQUIPE DE CAMPO</p>
       <h1>Entre no seu checkpoint</h1>
       <p>
-        A entrada e a renovação do acesso exigem conexão. Use o mesmo código para recuperar a fila
-        deste aparelho.
+        Use o código ou o link do acesso. O tipo (humano ou câmara) define o ecrã depois de entrar.
       </p>
       <form onSubmit={login}>
         <label>

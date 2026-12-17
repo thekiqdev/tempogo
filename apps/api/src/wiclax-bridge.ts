@@ -67,6 +67,8 @@ const passingQuery = `SELECT v.id,
      ON chips.organization_id=o.organization_id AND chips.event_id=o.event_id
     AND chips.bib=coalesce(r.bib,o.bib)
    WHERE o.event_id=$1 AND o.checkpoint_id=$2
+     -- E2: rascunhos de visão nunca entram no bridge Wiclax
+     AND o.source = 'manual'
  ) v
  WHERE v.disposition<>'invalidated'`;
 

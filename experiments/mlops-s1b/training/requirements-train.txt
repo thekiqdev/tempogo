@@ -1,0 +1,9 @@
+# Venv separado do spike S1 — não misturar com D:\tempogo-vision-spike\.venv
+torch>=2.2,<2.7
+torchvision>=0.17,<0.22
+clearml>=1.16,<2
+clearml-agent>=1.9,<2
+numpy>=1.26,<2.3
+Pillow>=10,<12
+# setuptools>=82 remove pkg_resources exigido pelo clearml-agent
+setuptools>=70,<81

@@ -7,6 +7,7 @@ import { api, setCsrf } from "./api";
 import { AuditPanel } from "./audit-panel";
 import { AccessPanel } from "./capture-admin";
 import { EventChipSettings } from "./chip-import";
+import { EventVisionPreviewSettings } from "./event-vision-preview-settings";
 import { CheckpointForm, EventForm } from "./event-forms";
 import { EventOverview } from "./event-overview";
 import { FieldApp } from "./field";
@@ -14,6 +15,7 @@ import { ObservationPanel, ReconciliationPanel } from "./management-panel";
 import { HeaderActions, HeaderActionsContext, HeaderContent, HeaderContext } from "./page-header";
 import { PlatformApp } from "./platform";
 import { RecoveryPanel } from "./recovery-admin";
+import { VisionShadowPanel } from "./vision-shadow-panel";
 import "./style.css";
 
 type EventView = {
@@ -539,6 +541,7 @@ function Detail({
           ["summary", "Resumo"],
           ["checkpoints", "Checkpoints"],
           ["observations", "Passagens"],
+          ["vision", "Visão"],
           ["recovery", "Recuperação"],
           ["audit", "Histórico"],
           ["settings", "Configuração"],
@@ -577,6 +580,7 @@ function Detail({
           <p className="muted">Encontre as ferramentas da sua prova.</p>
           {[
             ["observations", "Passagens", "Consultar, revisar e exportar registros"],
+            ["vision", "Visão (sombra)", "Rever candidatos da IA — não são passagens oficiais"],
             ["recovery", "Recuperação", "Aparelhos e recuperação de registros"],
             ["audit", "Histórico", "Quem alterou o quê na sua prova"],
             ["settings", "Configuração", "Dados, início e encerramento da prova"],
@@ -609,7 +613,8 @@ function Detail({
             key={value}
             aria-current={
               tab === value ||
-              (value === "more" && ["settings", "observations", "recovery", "audit"].includes(tab))
+              (value === "more" &&
+              ["settings", "observations", "vision", "recovery", "audit"].includes(tab))
                 ? "page"
                 : undefined
             }
@@ -744,6 +749,7 @@ function Detail({
         </>
       )}
       {tab === "observations" && <ObservationPanel eventId={race.id} points={points} />}
+      {tab === "vision" && <VisionShadowPanel eventId={race.id} points={points} />}
       {tab === "recovery" && <RecoveryPanel eventId={race.id} />}
       {tab === "settings" && (
         <>
@@ -916,6 +922,12 @@ function Detail({
       )}
       {tab === "settings" && (
         <EventChipSettings
+          eventId={race.id}
+          locked={["finalized", "archived"].includes(race.state)}
+        />
+      )}
+      {tab === "settings" && (
+        <EventVisionPreviewSettings
           eventId={race.id}
           locked={["finalized", "archived"].includes(race.state)}
         />
